@@ -1,0 +1,13 @@
+# Dane osobowe - NIE trafiaja na GitHub (publiczne repo)
+facts.yaml
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+
+# Sekrety
+.env
+*.key

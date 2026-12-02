@@ -1,0 +1,20 @@
+# ============================================================
+#  mojeai - SZABLON faktow (facts.example.yaml)
+#  Skopiuj do facts.yaml i wypelnij prawdziwymi danymi:
+#     cp facts.example.yaml facts.yaml
+#  facts.yaml jest w .gitignore - nie trafia do repo.
+# ============================================================
+
+- pytanie: "Kim jesteś / czym się zajmujesz?"
+  odpowiedz: "Krótki opis kim jesteś i czym się zajmujesz."
+
+- pytanie: "Jakie masz umiejętności / w czym się specjalizujesz?"
+  odpowiedz: "Lista Twoich głównych technologii i mocnych stron."
+
+- pytanie: "Jakie masz doświadczenie?"
+  odpowiedz: "Najważniejsze doświadczenie zawodowe/projektowe."
+
+- pytanie: "Jak się z Tobą skontaktować?"
+  odpowiedz: "twoj-email@example.com"
+
+# Dopisz tyle Q&A, ile potrzebujesz. Zasada: krótko i prawdziwie.

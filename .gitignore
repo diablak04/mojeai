@@ -1,5 +1,6 @@
-# Dane osobowe - NIE trafiaja na GitHub (publiczne repo)
+# Dane osobowe / srodowiskowe - NIE trafiaja na GitHub (publiczne repo)
 facts.yaml
+local_settings.py
 
 # Python
 __pycache__/

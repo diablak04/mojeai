@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wiktor Makowski — AI Assistant</title>
+<style>
+  :root{
+    --bg:#0f1117; --panel:#171a23; --panel2:#1e222e;
+    --text:#e8eaf0; --muted:#8b93a7; --line:#2a2f3d;
+    --accent:#3b82f6; --accent2:#2563eb; --bot:#1e222e; --me:#2563eb;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--text);
+    display:flex; flex-direction:column; align-items:center;
+  }
+  header{
+    width:100%; max-width:760px; padding:28px 20px 10px; text-align:center;
+  }
+  header .avatar{
+    width:64px;height:64px;border-radius:50%;margin:0 auto 12px;
+    background:linear-gradient(135deg,var(--accent),#7c3aed);
+    display:flex;align-items:center;justify-content:center;
+    font-size:26px;font-weight:700;color:#fff;
+  }
+  header h1{margin:0;font-size:22px;letter-spacing:.2px}
+  header p{margin:4px 0 0;color:var(--muted);font-size:14px}
+
+  main{
+    width:100%; max-width:760px; flex:1; display:flex; flex-direction:column;
+    padding:0 16px 16px; min-height:0;
+  }
+  #chat{
+    flex:1; overflow-y:auto; padding:16px 4px; display:flex; flex-direction:column; gap:12px;
+  }
+  .msg{max-width:82%; padding:11px 14px; border-radius:16px; line-height:1.5; font-size:15px; white-space:pre-wrap; word-wrap:break-word}
+  .msg.bot{background:var(--bot); border:1px solid var(--line); align-self:flex-start; border-bottom-left-radius:5px}
+  .msg.me{background:var(--me); color:#fff; align-self:flex-end; border-bottom-right-radius:5px}
+  .msg.typing{color:var(--muted); font-style:italic}
+
+  form{
+    display:flex; gap:8px; padding-top:12px; border-top:1px solid var(--line);
+  }
+  #input{
+    flex:1; resize:none; background:var(--panel2); color:var(--text);
+    border:1px solid var(--line); border-radius:12px; padding:12px 14px;
+    font-size:15px; font-family:inherit; outline:none; max-height:120px;
+  }
+  #input:focus{border-color:var(--accent)}
+  button{
+    background:var(--accent2); color:#fff; border:none; border-radius:12px;
+    padding:0 20px; font-size:15px; font-weight:600; cursor:pointer;
+  }
+  button:hover{background:var(--accent)}
+  button:disabled{opacity:.5; cursor:default}
+
+  .bar{
+    width:100%; max-width:760px; display:flex; justify-content:center; gap:16px;
+    padding:6px 16px 18px; color:var(--muted); font-size:12px;
+  }
+  .bar label{display:flex; align-items:center; gap:5px; cursor:pointer}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+  <header>
+    <div class="avatar">WM</div>
+    <h1>Wiktor Makowski</h1>
+    <p>AI Assistant · zapytaj mnie o cokolwiek</p>
+  </header>
+
+  <main>
+    <div id="chat">
+      <div class="msg bot">Cześć! Jestem asystentem AI Wiktora. Zapytaj o jego projekty, umiejętności, doświadczenie albo kontakt. 👋</div>
+    </div>
+    <form id="form">
+      <textarea id="input" rows="1" placeholder="Napisz wiadomość…" autocomplete="off"></textarea>
+      <button type="submit" id="send">Wyślij</button>
+    </form>
+  </main>
+
+  <div class="bar">
+    <label><input type="radio" name="model" value="qwen" checked> Qwen (lokalny)</label>
+    <label><input type="radio" name="model" value="claude"> Claude (kalibracja)</label>
+  </div>
+
+<script>
+  const chat = document.getElementById('chat');
+  const form = document.getElementById('form');
+  const input = document.getElementById('input');
+  const send = document.getElementById('send');
+
+  function add(text, cls){
+    const d = document.createElement('div');
+    d.className = 'msg ' + cls;
+    d.textContent = text;
+    chat.appendChild(d);
+    chat.scrollTop = chat.scrollHeight;
+    return d;
+  }
+
+  // auto-grow textarea
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+  });
+  // Enter = wyślij, Shift+Enter = nowa linia
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); form.requestSubmit(); }
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    const model = document.querySelector('input[name=model]:checked').value;
+
+    add(text, 'me');
+    input.value = ''; input.style.height = 'auto';
+    send.disabled = true;
+    const typing = add('pisze…', 'bot typing');
+
+    try{
+      const r = await fetch('/chat', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({message:text, model})
+      });
+      const data = await r.json();
+      typing.remove();
+      add(data.reply, 'bot');
+    }catch(err){
+      typing.remove();
+      add('[błąd połączenia z serwerem]', 'bot');
+    }finally{
+      send.disabled = false;
+      input.focus();
+    }
+  });
+</script>
+</body>
+</html>

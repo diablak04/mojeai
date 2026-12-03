@@ -11,6 +11,7 @@ import os
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from engine import answer
@@ -19,6 +20,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
 
 app = FastAPI(title="mojeai")
+
+# Pozwala stronie serwowanej z innego adresu (osobne repo strony) wolac /chat.
+# Na dev: wszystkie origins. Na produkcji zawez do domeny swojej strony.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 class ChatIn(BaseModel):

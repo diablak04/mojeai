@@ -1,6 +1,7 @@
 # Dane osobowe / srodowiskowe - NIE trafiaja na GitHub (publiczne repo)
 facts.yaml
 local_settings.py
+rag_index.json
 
 # Python
 __pycache__/

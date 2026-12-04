@@ -8,11 +8,14 @@ rozmowę - dzięki temu model rozumie pytania w kontekście ("a ile to zajęło?
 import os
 import yaml
 from models import MODELS
+import rag
 
 FACTS_PATH = os.path.join(os.path.dirname(__file__), "facts.yaml")
 
 # ile ostatnich wiadomości trzymamy w kontekście (żeby prompt nie rósł bez końca)
 MAX_HISTORY = 10
+# ile faktów dobiera RAG pod pytanie (gdy indeks istnieje)
+RAG_K = 5
 
 SYSTEM = """Jesteś asystentem Wiktora Makowskiego na jego stronie internetowej.
 Odpowiadasz odwiedzającym po polsku, w jego imieniu, krótko i rzeczowo.
@@ -31,9 +34,25 @@ FAKTY O WIKTORZE:
 
 
 def _wczytaj_fakty() -> str:
+    """Wszystkie fakty (fallback, gdy RAG niedostępny)."""
     with open(FACTS_PATH, encoding="utf-8") as f:
         data = yaml.safe_load(f)
     return "\n".join(f"- {x['pytanie']} => {x['odpowiedz'].strip()}" for x in data)
+
+
+def _fakty_dla(convo) -> str:
+    """Fakty dobrane pod rozmowę przez RAG; gdy brak indeksu -> wszystkie.
+    Query = ostatnie do 3 wiadomości użytkownika, żeby follow-up miał kontekst
+    ('a ile to zajęło?' samo w sobie nic nie znaczy dla wyszukiwania)."""
+    if rag.index_exists():
+        users = [m["content"] for m in convo if m["role"] == "user"]
+        query = " ".join(users[-3:])
+        try:
+            chunks = rag.retrieve(query, RAG_K)
+            return "\n".join("- " + c for c in chunks)
+        except Exception:
+            pass  # np. serwer embeddingów nieosiągalny -> fallback niżej
+    return _wczytaj_fakty()
 
 
 def answer(messages, model: str = "qwen") -> str:
@@ -56,7 +75,7 @@ def answer(messages, model: str = "qwen") -> str:
     if not convo:
         return "Napisz coś :)"
 
-    full = [{"role": "system", "content": SYSTEM.format(fakty=_wczytaj_fakty())}] + convo
+    full = [{"role": "system", "content": SYSTEM.format(fakty=_fakty_dla(convo))}] + convo
 
     fn = MODELS.get(model)
     if fn is None:

@@ -1,0 +1,8 @@
+.git
+__pycache__/
+*.pyc
+.venv/
+venv/
+# UWAGA: facts.yaml, rag_index.json i local_settings.py NIE sa ignorowane -
+# backend ich potrzebuje w obrazie. Buduj z FOLDERU (nie z git clone),
+# bo te pliki sa w .gitignore i nie ma ich na GitHubie.

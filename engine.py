@@ -1,12 +1,18 @@
 """SERCE projektu. Osobny moduł - NIE zależy od terminala ani od strony.
-W v2 stronę (FastAPI) podłączysz tak, że zawoła tę samą funkcję answer().
-Cała 'inteligencja' v1 siedzi w tym, jak budujemy prompt poniżej."""
+Woła ten sam answer() co terminal i strona.
+
+PAMIĘĆ ROZMOWY: answer() przyjmuje listę wiadomości (historię), nie pojedyncze
+pytanie. Fakty idą jako wiadomość 'system', pod spód dokładamy dotychczasową
+rozmowę - dzięki temu model rozumie pytania w kontekście ("a ile to zajęło?")."""
 
 import os
 import yaml
 from models import MODELS
 
 FACTS_PATH = os.path.join(os.path.dirname(__file__), "facts.yaml")
+
+# ile ostatnich wiadomości trzymamy w kontekście (żeby prompt nie rósł bez końca)
+MAX_HISTORY = 10
 
 SYSTEM = """Jesteś asystentem Wiktora Makowskiego na jego stronie internetowej.
 Odpowiadasz odwiedzającym po polsku, w jego imieniu, krótko i rzeczowo.
@@ -17,6 +23,7 @@ ZASADY (ważne):
   "Nie wiem, przekażę to pytanie Wiktorowi."
 - Nie zmyślaj: cen, terminów, szczegółów ani niczego, czego nie ma w faktach.
 - Pisz naturalnie, jak człowiek - nie wypisuj listy faktów.
+- Pamiętasz dotychczasową rozmowę - rozumiej pytania w jej kontekście.
 
 FAKTY O WIKTORZE:
 {fakty}
@@ -29,13 +36,29 @@ def _wczytaj_fakty() -> str:
     return "\n".join(f"- {x['pytanie']} => {x['odpowiedz'].strip()}" for x in data)
 
 
-def answer(pytanie: str, model: str = "qwen") -> str:
-    """Pytanie w tekście -> odpowiedź w tekście. To jest całe API silnika."""
-    prompt = (
-        SYSTEM.format(fakty=_wczytaj_fakty())
-        + f"\n\nPYTANIE ODWIEDZAJĄCEGO: {pytanie}\nODPOWIEDŹ:"
-    )
+def answer(messages, model: str = "qwen") -> str:
+    """Historia rozmowy -> odpowiedź. Przyjmuje:
+    - listę [{"role":"user"/"assistant","content":...}, ...], albo
+    - sam string (pojedyncze pytanie) - dla wygody/kompatybilności."""
+    if isinstance(messages, str):
+        messages = [{"role": "user", "content": messages}]
+
+    # bierzemy tylko user/assistant z treścią, przycinamy do ostatnich MAX_HISTORY
+    convo = [
+        {"role": m["role"], "content": m["content"]}
+        for m in messages
+        if m.get("role") in ("user", "assistant") and (m.get("content") or "").strip()
+    ][-MAX_HISTORY:]
+
+    # rozmowa musi zaczynać się od użytkownika (Claude tego wymaga; Qwenowi nie szkodzi)
+    while convo and convo[0]["role"] == "assistant":
+        convo.pop(0)
+    if not convo:
+        return "Napisz coś :)"
+
+    full = [{"role": "system", "content": SYSTEM.format(fakty=_wczytaj_fakty())}] + convo
+
     fn = MODELS.get(model)
     if fn is None:
         raise ValueError(f"Nieznany model: {model}. Dostępne: {list(MODELS)}")
-    return fn(prompt).strip()
+    return fn(full).strip()

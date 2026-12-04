@@ -2,9 +2,12 @@
 Woła DOKŁADNIE ten sam engine.answer() co terminal. Zero logiki AI tutaj.
 
 Uruchomienie (z katalogu mojeai):
-    pip install fastapi uvicorn
+    pip install -r requirements.txt
     uvicorn app:app --reload --host 0.0.0.0 --port 8000
 Potem otwórz w przeglądarce: http://localhost:8000
+
+Pamięć rozmowy: frontend wysyła całą historię w polu `messages`
+([{"role":"user"/"assistant","content":...}, ...]). Backend zostaje bezstanowy.
 """
 
 import os
@@ -31,18 +34,27 @@ app.add_middleware(
 )
 
 
+class Message(BaseModel):
+    role: str
+    content: str
+
+
 class ChatIn(BaseModel):
-    message: str
-    model: str = "qwen"   # "qwen" (lokalny) albo "claude" (kalibracja)
+    messages: list[Message] | None = None   # cała historia rozmowy (zalecane)
+    message: str | None = None              # pojedyncze pytanie (kompatybilność)
+    model: str = "qwen"                     # "qwen" (lokalny) albo "claude" (kalibracja)
 
 
 @app.post("/chat")
 def chat(inp: ChatIn):
-    msg = (inp.message or "").strip()
-    if not msg:
+    if inp.messages:
+        convo = [{"role": m.role, "content": m.content} for m in inp.messages]
+    elif inp.message and inp.message.strip():
+        convo = [{"role": "user", "content": inp.message.strip()}]
+    else:
         return {"reply": "Napisz coś :)"}
     try:
-        return {"reply": answer(msg, model=inp.model)}
+        return {"reply": answer(convo, model=inp.model)}
     except Exception as e:
         # np. serwer Ollama nieosiągalny albo brak klucza do Claude
         return {"reply": f"[błąd silnika: {e}]"}

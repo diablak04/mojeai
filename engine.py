@@ -14,8 +14,9 @@ FACTS_PATH = os.path.join(os.path.dirname(__file__), "facts.yaml")
 
 # ile ostatnich wiadomości trzymamy w kontekście (żeby prompt nie rósł bez końca)
 MAX_HISTORY = 10
-# ile faktów dobiera RAG pod pytanie (gdy indeks istnieje)
-RAG_K = 5
+# ile faktów dobiera RAG pod pytanie (gdy indeks istnieje).
+# Przy MAŁEJ bazie trzymamy wyżej (mniej missów); gdy wiedzy przybędzie - zejdź niżej.
+RAG_K = 8
 
 SYSTEM = """Jesteś asystentem Wiktora Makowskiego na jego stronie internetowej.
 Odpowiadasz odwiedzającym po polsku, w jego imieniu, krótko i rzeczowo.

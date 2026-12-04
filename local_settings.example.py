@@ -7,3 +7,14 @@ OLLAMA_URL = "http://localhost:11434/api/generate"
 
 # Nazwa modelu w Ollamie (sprawdz: `ollama list`):
 QWEN_MODEL = "qwen2.5:7b-instruct"
+
+# (opcjonalnie) Model embeddingowy do RAG:
+# EMBED_MODEL = "nomic-embed-text"
+
+# (opcjonalnie) Powiadomienia mailowe o nowych pytaniach (Gmail SMTP).
+# Wymaga Gmail App Password (2FA wlaczone -> https://myaccount.google.com/apppasswords).
+# SMTP_USER = "twoj@gmail.com"
+# SMTP_PASS = "xxxx xxxx xxxx xxxx"   # App Password, NIE zwykle haslo
+# NOTIFY_TO = "twoj@gmail.com"        # dokad wysylac (domyslnie = SMTP_USER)
+# SMTP_HOST = "smtp.gmail.com"        # domyslne
+# SMTP_PORT = 465                     # domyslne (SSL)

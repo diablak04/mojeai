@@ -33,10 +33,9 @@ def _cfg_int(name, default):
         return default
 
 
-# limity (nadpisywalne w local_settings.py albo env)
-RATE_PER_MIN = _cfg_int("RATE_PER_MIN", 15)     # zapytań/min z jednego IP
-RATE_PER_HOUR = _cfg_int("RATE_PER_HOUR", 120)  # zapytań/godz z jednego IP
-EMAIL_PER_HOUR = _cfg_int("EMAIL_PER_HOUR", 30)  # maili/godz globalnie
+# limit antyspamowy (nadpisywalny w local_settings.py albo env)
+RATE_LIMIT = _cfg_int("RATE_LIMIT", 20)          # max zapytań z jednego IP
+RATE_WINDOW_SEC = _cfg_int("RATE_WINDOW_SEC", 300)  # w oknie X sekund (300 = 5 min)
 
 
 def _client_ip(request: Request) -> str:
@@ -86,7 +85,7 @@ def _powiadom(pytanie: str, odpowiedz: str):
 @app.post("/chat")
 def chat(inp: ChatIn, bg: BackgroundTasks, request: Request):
     # limit antyspamowy per IP (przed wołaniem modelu)
-    if not ratelimit.allow(_client_ip(request), RATE_PER_MIN, RATE_PER_HOUR):
+    if not ratelimit.allow(_client_ip(request), RATE_LIMIT, RATE_WINDOW_SEC):
         return {"reply": "Za dużo wiadomości w krótkim czasie — daj mi chwilę i napisz ponownie. 🙂"}
 
     if inp.messages:
@@ -101,8 +100,8 @@ def chat(inp: ChatIn, bg: BackgroundTasks, request: Request):
         # np. serwer Ollama nieosiągalny albo brak klucza do Claude
         return {"reply": f"[błąd silnika: {e}]"}
 
-    # powiadomienie mailowe w tle (skonfigurowane + pod globalnym limitem maili)
-    if notify.enabled() and ratelimit.allow_email(EMAIL_PER_HOUR):
+    # powiadomienie mailowe w tle (bez limitu - na życzenie)
+    if notify.enabled():
         last_q = next((m["content"] for m in reversed(convo) if m["role"] == "user"), "")
         bg.add_task(_powiadom, last_q, reply)
 

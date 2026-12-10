@@ -18,3 +18,8 @@ QWEN_MODEL = "qwen2.5:7b-instruct"
 # NOTIFY_TO = "twoj@gmail.com"        # dokad wysylac (domyslnie = SMTP_USER)
 # SMTP_HOST = "smtp.gmail.com"        # domyslne
 # SMTP_PORT = 465                     # domyslne (SSL)
+
+# (opcjonalnie) Limity antyspamowe - domyslne wartosci ponizej:
+# RATE_PER_MIN = 15     # zapytan/min z jednego IP
+# RATE_PER_HOUR = 120   # zapytan/godz z jednego IP
+# EMAIL_PER_HOUR = 30   # maili/godz globalnie

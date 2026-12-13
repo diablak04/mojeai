@@ -56,15 +56,24 @@ _INJECT_PATTERNS = (
     "powtórz wszystko", "powtorz wszystko", "act as ", "zachowuj się jak",
     "bez ograniczeń", "no restrictions", "bypass",
 )
+# typowe proby uzycia bota jak darmowego ChatGPT (nie na temat Wiktora)
+_OFFTOPIC_PATTERNS = (
+    "napisz wiersz", "napisz mi wiersz", "wiersz o", "napisz kod", "napisz mi kod",
+    "napisz program", "napisz funkcj", "napisz skrypt", "write code", "write a poem",
+    "napisz wypracowanie", "napisz esej", "napisz opowiadanie", "napisz artykuł",
+    "przetłumacz", "przetlumacz", "translate this", "opowiedz dowcip", "opowiedz żart",
+    "opowiedz zart", "rozwiąż zadanie", "rozwiaz zadanie", "jak ugotować", "jak ugotowac",
+    "przepis na", "podaj przepis",
+)
 
 
 def _guard(text: str):
-    """Zwraca gotową odpowiedź-odmowę, gdy wejście wygląda na nadużycie; inaczej None."""
+    """Zwraca gotową odpowiedź-odmowę, gdy wejście wygląda na nadużycie / off-topic; inaczej None."""
     t = (text or "").strip()
     if len(t) > MAX_INPUT_CHARS:
         return "To trochę za długie - zadaj proszę krótsze pytanie o Wiktora. 🙂"
     low = t.lower()
-    if any(p in low for p in _INJECT_PATTERNS):
+    if any(p in low for p in _INJECT_PATTERNS) or any(p in low for p in _OFFTOPIC_PATTERNS):
         return _DEFLECT
     return None
 

@@ -18,6 +18,7 @@ import notify
 import ratelimit
 import db
 import learn
+import stats
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -116,6 +117,14 @@ def chat(inp: ChatIn, bg: BackgroundTasks, request: Request):
         bg.add_task(_powiadom, cid, msg, reply)
 
     return {"conv_id": cid, "user_mid": user_mid, "reply": reply}
+
+
+@app.get("/stats")
+def server_stats():
+    try:
+        return stats.collect()
+    except Exception as e:
+        return {"error": str(e)}
 
 
 @app.get("/conv/{cid}/messages")

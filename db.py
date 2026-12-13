@@ -40,6 +40,7 @@ def init():
         c.execute("CREATE TABLE IF NOT EXISTS messages "
                   "(id INTEGER PRIMARY KEY AUTOINCREMENT, conv_id TEXT, role TEXT, content TEXT, ts REAL)")
         c.execute("CREATE INDEX IF NOT EXISTS idx_msg_conv ON messages(conv_id, id)")
+        c.execute("CREATE TABLE IF NOT EXISTS visits (day TEXT PRIMARY KEY)")
 
 
 def new_conversation() -> str:
@@ -121,6 +122,24 @@ def unanswered_questions(limit: int = 60):
             seen.add(k)
             res.append(o)
     return res
+
+
+# --- świetlik: dni w miesiącu, gdy ktoś był na stronie ---
+def record_visit():
+    today = time.strftime("%Y-%m-%d")
+    with _conn() as c:
+        c.execute("INSERT OR IGNORE INTO visits(day) VALUES (?)", (today,))
+
+
+def visit_month():
+    import calendar
+    ym = time.strftime("%Y-%m")
+    y, m = int(time.strftime("%Y")), int(time.strftime("%m"))
+    with _conn() as c:
+        rows = c.execute("SELECT day FROM visits WHERE day LIKE ?", (ym + "%",)).fetchall()
+    days = sorted(int(r["day"][8:10]) for r in rows)
+    return {"year": y, "month": m, "days": days, "count": len(days),
+            "days_in_month": calendar.monthrange(y, m)[1]}
 
 
 # --- token admina (globalny panel 'uczenia') ---

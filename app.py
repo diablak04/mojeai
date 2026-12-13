@@ -119,6 +119,15 @@ def chat(inp: ChatIn, bg: BackgroundTasks, request: Request):
     return {"conv_id": cid, "user_mid": user_mid, "reply": reply}
 
 
+@app.get("/visit")
+def visit():
+    try:
+        db.record_visit()
+    except Exception:
+        pass
+    return db.visit_month()
+
+
 @app.get("/stats")
 def server_stats():
     try:

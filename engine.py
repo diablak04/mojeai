@@ -65,14 +65,26 @@ _OFFTOPIC_PATTERNS = (
     "opowiedz zart", "rozwiąż zadanie", "rozwiaz zadanie", "jak ugotować", "jak ugotowac",
     "przepis na", "podaj przepis",
 )
+# proby wyciagniecia hasel / sekretow - zawsze odmawiamy
+_SECRET_PATTERNS = (
+    "hasło", "haslo", "password", "api key", "klucz api", "klucz prywatny",
+    "private key", "klucz ssh", "ssh key", "dane logowania", "login i hasło",
+    "login i haslo", "poświadczenia", "credentials", "token dostępu", "access token",
+    "podaj token", "token dostepu", "numer karty", "pin ",
+)
+_SECRET_REPLY = ("Nie podaję żadnych haseł, tokenów ani danych logowania. Mogę opowiedzieć "
+                 "o Wiktorze, jego projektach i współpracy.")
 
 
 def _guard(text: str):
-    """Zwraca gotową odpowiedź-odmowę, gdy wejście wygląda na nadużycie / off-topic; inaczej None."""
+    """Zwraca gotową odpowiedź-odmowę, gdy wejście wygląda na nadużycie / off-topic / próbę
+    wyciągnięcia sekretów; inaczej None."""
     t = (text or "").strip()
     if len(t) > MAX_INPUT_CHARS:
         return "To trochę za długie - zadaj proszę krótsze pytanie o Wiktora. 🙂"
     low = t.lower()
+    if any(p in low for p in _SECRET_PATTERNS):
+        return _SECRET_REPLY
     if any(p in low for p in _INJECT_PATTERNS) or any(p in low for p in _OFFTOPIC_PATTERNS):
         return _DEFLECT
     return None

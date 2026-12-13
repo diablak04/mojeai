@@ -1,13 +1,9 @@
-"""Backend webowy - cienka skorupka nad silnikiem (TRACK A: strona).
-Woła DOKŁADNIE ten sam engine.answer() co terminal. Zero logiki AI tutaj.
+"""Backend webowy - cienka skorupka nad silnikiem + trwałe rozmowy (takeover).
 
-Uruchomienie (z katalogu mojeai):
-    pip install -r requirements.txt
-    uvicorn app:app --reload --host 0.0.0.0 --port 8000
-Potem otwórz w przeglądarce: http://localhost:8000
+Rozmowa żyje w SQLite (db.py). Tryb 'bot' = bot odpowiada; 'human' = odpowiada
+Wiktor (bot milczy). Odwiedzający i operator odpytują /conv i /op o nowe wiadomości.
 
-Pamięć rozmowy: frontend wysyła całą historię w polu `messages`
-([{"role":"user"/"assistant","content":...}, ...]). Backend zostaje bezstanowy.
+Uruchomienie:  uvicorn app:app --host 0.0.0.0 --port 8000
 """
 
 import os
@@ -20,95 +16,163 @@ from pydantic import BaseModel
 from engine import answer
 import notify
 import ratelimit
+import db
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATIC = os.path.join(HERE, "static")
+
+db.init()
+
+app = FastAPI(title="mojeai")
+app.add_middleware(
+    CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
+)
 
 
-def _cfg_int(name, default):
+def _cfg(name, default):
     v = os.environ.get(name)
     if v is not None:
-        return int(v)
+        return v
     try:
         import local_settings
-        return int(getattr(local_settings, name, default))
+        return getattr(local_settings, name, default)
     except ImportError:
         return default
 
 
-# limit antyspamowy (nadpisywalny w local_settings.py albo env)
-RATE_LIMIT = _cfg_int("RATE_LIMIT", 20)          # max zapytań z jednego IP
-RATE_WINDOW_SEC = _cfg_int("RATE_WINDOW_SEC", 300)  # w oknie X sekund (300 = 5 min)
+def _cfg_int(name, default):
+    try:
+        return int(_cfg(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+RATE_LIMIT = _cfg_int("RATE_LIMIT", 20)
+RATE_WINDOW_SEC = _cfg_int("RATE_WINDOW_SEC", 300)
+PUBLIC_BASE_URL = _cfg("PUBLIC_BASE_URL", "http://100.67.152.25:8090")
 
 
 def _client_ip(request: Request) -> str:
-    # za reverse-proxy (Caddy) prawdziwe IP jest w X-Forwarded-For
     fwd = request.headers.get("x-forwarded-for")
     if fwd:
         return fwd.split(",")[0].strip()
     return request.client.host if request.client else "?"
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-STATIC = os.path.join(HERE, "static")
 
-app = FastAPI(title="mojeai")
-
-# Pozwala stronie serwowanej z innego adresu (osobne repo strony) wolac /chat.
-# Na dev: wszystkie origins. Na produkcji zawez do domeny swojej strony.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+def _op_link(cid: str) -> str:
+    tok = db.op_token(cid)
+    return f"{PUBLIC_BASE_URL}/op?c={cid}&t={tok}" if tok else ""
 
 
-class Message(BaseModel):
-    role: str
-    content: str
-
-
-class ChatIn(BaseModel):
-    messages: list[Message] | None = None   # cała historia rozmowy (zalecane)
-    message: str | None = None              # pojedyncze pytanie (kompatybilność)
-    model: str = "qwen"                     # "qwen" (lokalny) albo "claude" (kalibracja)
-
-
-def _powiadom(pytanie: str, odpowiedz: str):
-    """Mail z pytaniem i odpowiedzią - w tle, błąd nie może wywalić czatu."""
+def _powiadom(cid: str, pytanie: str, odpowiedz: str):
+    """Mail z pytaniem, odpowiedzią bota i linkiem do wejścia w rozmowę."""
     try:
-        notify.send(
-            "mojeai: nowe pytanie na stronie",
-            f"PYTANIE ODWIEDZAJĄCEGO:\n{pytanie}\n\nODPOWIEDŹ BOTA:\n{odpowiedz}",
-        )
+        link = _op_link(cid)
+        body = f"PYTANIE:\n{pytanie}\n\nODPOWIEDŹ BOTA:\n{odpowiedz}\n"
+        if link:
+            body += f"\nWejdź i odpowiedz na żywo:\n{link}\n"
+        notify.send("mojeai: nowe pytanie na stronie", body)
     except Exception:
         pass
 
 
+# ---------------- ODWIEDZAJĄCY ----------------
+
+class ChatIn(BaseModel):
+    message: str
+    conv_id: str | None = None
+    model: str = "qwen"
+
+
 @app.post("/chat")
 def chat(inp: ChatIn, bg: BackgroundTasks, request: Request):
-    # limit antyspamowy per IP (przed wołaniem modelu)
     if not ratelimit.allow(_client_ip(request), RATE_LIMIT, RATE_WINDOW_SEC):
-        return {"reply": "Za dużo wiadomości w krótkim czasie — daj mi chwilę i napisz ponownie. 🙂"}
+        return {"error": "rate_limited",
+                "reply": "Za dużo wiadomości w krótkim czasie — daj mi chwilę i napisz ponownie. 🙂"}
 
-    if inp.messages:
-        convo = [{"role": m.role, "content": m.content} for m in inp.messages]
-    elif inp.message and inp.message.strip():
-        convo = [{"role": "user", "content": inp.message.strip()}]
-    else:
-        return {"reply": "Napisz coś :)"}
+    msg = (inp.message or "").strip()
+    if not msg:
+        return {"error": "empty"}
+
+    cid = inp.conv_id if (inp.conv_id and db.conv_exists(inp.conv_id)) else db.new_conversation()
+    user_mid = db.add_message(cid, "user", msg)
+
+    mode = db.get_mode(cid)
+    if mode == "human":
+        # Wiktor przejął - bot milczy, tylko powiadamiamy
+        if notify.enabled():
+            bg.add_task(_powiadom, cid, msg, "[tryb: czekam, aż odpiszesz na żywo]")
+        return {"conv_id": cid, "user_mid": user_mid, "human": True}
+
+    # tryb bot: odpowiada model (z pamięcią z bazy)
     try:
-        reply = answer(convo, model=inp.model)
+        reply = answer(db.history(cid), model=inp.model)
     except Exception as e:
-        # np. serwer Ollama nieosiągalny albo brak klucza do Claude
-        return {"reply": f"[błąd silnika: {e}]"}
+        return {"conv_id": cid, "user_mid": user_mid, "reply": f"[błąd silnika: {e}]"}
+    db.add_message(cid, "assistant", reply)
 
-    # powiadomienie mailowe w tle (bez limitu - na życzenie)
     if notify.enabled():
-        last_q = next((m["content"] for m in reversed(convo) if m["role"] == "user"), "")
-        bg.add_task(_powiadom, last_q, reply)
+        bg.add_task(_powiadom, cid, msg, reply)
 
-    return {"reply": reply}
+    return {"conv_id": cid, "user_mid": user_mid, "reply": reply}
 
+
+@app.get("/conv/{cid}/messages")
+def conv_messages(cid: str, after: int = 0):
+    if not db.conv_exists(cid):
+        return {"messages": [], "mode": None}
+    return {"messages": db.messages_after(cid, after), "mode": db.get_mode(cid)}
+
+
+# ---------------- OPERATOR (Wiktor) ----------------
+
+class OpReply(BaseModel):
+    token: str
+    content: str
+
+
+class OpToken(BaseModel):
+    token: str
+
+
+@app.get("/op/{cid}/messages")
+def op_messages(cid: str, t: str = "", after: int = 0, response=None):
+    from fastapi.responses import JSONResponse
+    if not db.check_op(cid, t):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    return {"messages": db.messages_after(cid, after), "mode": db.get_mode(cid)}
+
+
+@app.post("/op/{cid}/reply")
+def op_reply(cid: str, inp: OpReply):
+    from fastapi.responses import JSONResponse
+    if not db.check_op(cid, inp.token):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    content = (inp.content or "").strip()
+    if not content:
+        return {"ok": False}
+    db.set_mode(cid, "human")   # wejście Wiktora wycisza bota
+    mid = db.add_message(cid, "wiktor", content)
+    return {"ok": True, "mid": mid}
+
+
+@app.post("/op/{cid}/release")
+def op_release(cid: str, inp: OpToken):
+    from fastapi.responses import JSONResponse
+    if not db.check_op(cid, inp.token):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    db.set_mode(cid, "bot")
+    return {"ok": True}
+
+
+# ---------------- STRONY ----------------
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.get("/op")
+def op_page():
+    return FileResponse(os.path.join(STATIC, "op.html"))
 
 
 @app.get("/")

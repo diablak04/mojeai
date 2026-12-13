@@ -3,6 +3,7 @@
 - lista kontenerów z /var/run/docker.sock (jeśli zamontowany)
 Wszystko w bibliotece standardowej."""
 
+import os
 import time
 import json
 import socket
@@ -83,6 +84,7 @@ def collect():
         "cpu": cpu,
         "ram": ram,
         "ram_total_gb": ram_gb,
+        "cores": os.cpu_count() or 0,
     }
     if names is not None:
         out["containers"] = len(names)

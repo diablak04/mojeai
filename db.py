@@ -103,7 +103,8 @@ def unanswered_questions(limit: int = 60):
     with _conn() as c:
         rows = c.execute(
             "SELECT id, conv_id FROM messages WHERE role='assistant' "
-            "AND content LIKE '%Nie wiem, przeka%' ORDER BY id DESC LIMIT ?", (limit,)
+            "AND (content LIKE '%Nie wiem, przeka%' OR content LIKE '%pass your question to Wiktor%') "
+            "ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
         out = []
         for r in rows:

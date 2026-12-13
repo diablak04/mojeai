@@ -9,6 +9,7 @@ import os
 import yaml
 from models import MODELS
 import rag
+import learn
 
 FACTS_PATH = os.path.join(os.path.dirname(__file__), "facts.yaml")
 
@@ -106,10 +107,16 @@ def _fakty_dla(convo) -> str:
         query = " ".join(users[-3:])
         try:
             chunks = rag.retrieve(query, RAG_K)
-            return "\n".join("- " + c for c in chunks)
+            return _z_nauczonymi("\n".join("- " + c for c in chunks))
         except Exception:
             pass  # np. serwer embeddingów nieosiągalny -> fallback niżej
-    return _wczytaj_fakty()
+    return _z_nauczonymi(_wczytaj_fakty())
+
+
+def _z_nauczonymi(fakty: str) -> str:
+    """Dokleja wiedzę douczoną z panelu (mała, zaufana - zawsze w komplecie)."""
+    extra = learn.as_facts()
+    return fakty + ("\n" + extra if extra else "")
 
 
 def answer(messages, model: str = "qwen") -> str:

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mojeai — uczenie bota</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--text:#c9d1d9;--muted:#8b949e;--accent:#238636;--acc2:#58a6ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    max-width:720px;margin:0 auto;padding:16px}
+  h1{font-size:19px;margin:6px 0 2px}
+  h2{font-size:14px;color:var(--muted);margin:22px 0 10px;text-transform:uppercase;letter-spacing:.4px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+  .q{font-weight:600;margin-bottom:8px}
+  textarea{width:100%;resize:vertical;min-height:54px;background:#1c222c;color:var(--text);border:1px solid var(--line);
+    border-radius:8px;padding:9px 11px;font:inherit;font-size:14px;outline:none}
+  textarea:focus{border-color:var(--acc2)}
+  button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer;margin-top:8px}
+  button.ghost{background:#21262d;border:1px solid var(--line);color:var(--muted);font-weight:500;padding:6px 10px;margin:0}
+  .learned{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .learned .a{color:var(--muted);font-size:13px;margin-top:3px}
+  .muted{color:var(--muted);font-size:14px}
+  .err{color:#f0883e}
+  .ok{color:#3fb950;font-size:13px;margin-top:6px}
+</style>
+</head>
+<body>
+  <h1>Uczenie bota</h1>
+  <div class="muted" id="status">Ładuję…</div>
+
+  <h2>Pytania bez odpowiedzi (<span id="uc">0</span>)</h2>
+  <div id="unanswered"></div>
+
+  <h2>Dodaj własne Q&A</h2>
+  <div class="card">
+    <textarea id="newq" placeholder="Pytanie…" style="margin-bottom:8px"></textarea>
+    <textarea id="newa" placeholder="Odpowiedź…"></textarea>
+    <button onclick="addManual()">Dodaj do wiedzy</button>
+  </div>
+
+  <h2>Nauczone (<span id="lc">0</span>)</h2>
+  <div id="learned"></div>
+
+<script>
+  const T = new URLSearchParams(location.search).get('t') || '';
+  const status = document.getElementById('status');
+  function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+
+  async function load(){
+    try{
+      const r = await fetch(`/admin/data?t=${encodeURIComponent(T)}`);
+      if(r.status===403){ status.innerHTML='<span class="err">Brak dostępu (zły link).</span>'; return; }
+      const d = await r.json(); render(d);
+    }catch(e){ status.textContent='Błąd połączenia.'; }
+  }
+  function render(d){
+    status.textContent = '';
+    const un = d.unanswered||[], le = d.learned||[];
+    document.getElementById('uc').textContent = un.length;
+    document.getElementById('lc').textContent = le.length;
+
+    const u = document.getElementById('unanswered');
+    u.innerHTML = un.length ? '' : '<div class="muted">Brak — bot odpowiedział na wszystko. 🎉</div>';
+    un.forEach(item=>{
+      const c=document.createElement('div'); c.className='card';
+      c.innerHTML = `<div class="q">${esc(item.question)}</div>
+        <textarea placeholder="Twoja odpowiedź…"></textarea>
+        <button>Naucz bota</button><div class="ok" style="display:none">Dodano ✓</div>`;
+      const ta=c.querySelector('textarea'), btn=c.querySelector('button'), ok=c.querySelector('.ok');
+      btn.onclick = async ()=>{
+        const a=ta.value.trim(); if(!a) return;
+        const res=await post('/admin/learn',{token:T,question:item.question,answer:a});
+        if(res&&res.ok){ ok.style.display='block'; btn.disabled=true; ta.disabled=true; setTimeout(load,800); }
+      };
+      u.appendChild(c);
+    });
+
+    const l = document.getElementById('learned');
+    l.innerHTML = le.length ? '' : '<div class="muted">Jeszcze nic.</div>';
+    le.forEach((item,i)=>{
+      const c=document.createElement('div'); c.className='card learned';
+      c.innerHTML = `<div><div class="q">${esc(item.pytanie)}</div><div class="a">${esc(item.odpowiedz)}</div></div>`;
+      const b=document.createElement('button'); b.className='ghost'; b.textContent='Zapomnij';
+      b.onclick=async ()=>{ await post('/admin/forget',{token:T,index:i}); load(); };
+      c.appendChild(b); l.appendChild(c);
+    });
+  }
+  async function post(url,body){
+    try{ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); return await r.json(); }
+    catch(e){ return null; }
+  }
+  async function addManual(){
+    const q=document.getElementById('newq').value.trim(), a=document.getElementById('newa').value.trim();
+    if(!q||!a) return;
+    const res=await post('/admin/learn',{token:T,question:q,answer:a});
+    if(res&&res.ok){ document.getElementById('newq').value=''; document.getElementById('newa').value=''; load(); }
+  }
+  if(!T){ status.innerHTML='<span class="err">Brak tokenu w linku.</span>'; } else { load(); }
+</script>
+</body>
+</html>

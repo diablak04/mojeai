@@ -98,6 +98,39 @@ def recent_conversations(limit: int = 30):
     return [dict(r) for r in rows]
 
 
+def unanswered_questions(limit: int = 60):
+    """Pytania, na które bot odpowiedział 'Nie wiem...' (kandydaci do douczenia)."""
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT id, conv_id FROM messages WHERE role='assistant' "
+            "AND content LIKE '%Nie wiem, przeka%' ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+        out = []
+        for r in rows:
+            u = c.execute(
+                "SELECT content, ts FROM messages WHERE conv_id=? AND id<? AND role='user' "
+                "ORDER BY id DESC LIMIT 1", (r["conv_id"], r["id"])
+            ).fetchone()
+            if u:
+                out.append({"question": u["content"], "ts": u["ts"]})
+    seen, res = set(), []
+    for o in out:
+        k = o["question"].strip().lower()
+        if k and k not in seen:
+            seen.add(k)
+            res.append(o)
+    return res
+
+
+# --- token admina (globalny panel 'uczenia') ---
+def admin_token() -> str:
+    return op_token("__admin__")
+
+
+def check_admin(token: str) -> bool:
+    return check_op("__admin__", token)
+
+
 # --- token operatora ---
 def op_token(cid: str) -> str:
     sec = _op_secret()

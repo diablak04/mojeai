@@ -17,6 +17,7 @@ from engine import answer
 import notify
 import ratelimit
 import db
+import learn
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -165,6 +166,46 @@ def op_release(cid: str, inp: OpToken):
     return {"ok": True}
 
 
+# ---------------- PANEL UCZENIA (Wiktor) ----------------
+
+class LearnIn(BaseModel):
+    token: str
+    question: str
+    answer: str
+
+
+class ForgetIn(BaseModel):
+    token: str
+    index: int
+
+
+@app.get("/admin/data")
+def admin_data(t: str = ""):
+    from fastapi.responses import JSONResponse
+    if not db.check_admin(t):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    return {"unanswered": db.unanswered_questions(), "learned": learn.load()}
+
+
+@app.post("/admin/learn")
+def admin_learn(inp: LearnIn):
+    from fastapi.responses import JSONResponse
+    if not db.check_admin(inp.token):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    q, a = (inp.question or "").strip(), (inp.answer or "").strip()
+    if not q or not a:
+        return {"ok": False}
+    return {"ok": True, "count": learn.add(q, a)}
+
+
+@app.post("/admin/forget")
+def admin_forget(inp: ForgetIn):
+    from fastapi.responses import JSONResponse
+    if not db.check_admin(inp.token):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    return {"ok": learn.delete(inp.index)}
+
+
 # ---------------- STRONY ----------------
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -173,6 +214,11 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 @app.get("/op")
 def op_page():
     return FileResponse(os.path.join(STATIC, "op.html"))
+
+
+@app.get("/admin")
+def admin_page():
+    return FileResponse(os.path.join(STATIC, "admin.html"))
 
 
 @app.get("/")
